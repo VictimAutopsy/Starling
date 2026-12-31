@@ -1,0 +1,62 @@
+name: Harbor
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: harbor-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install verified Godot 4.7.2
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 -o godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          echo 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  godot.zip' | sha256sum -c -
+          unzip -q godot.zip
+          install -m755 Godot_v4.7.2-stable_linux.x86_64 godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: python3 tools/test_updater.py
+      - run: bash tools/release.sh "$RUNNER_TEMP/build"
+      - name: Package the game and the Steam Deck launcher
+        run: bash tools/package.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/godot"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: tested-pack
+          path: |
+            ${{ runner.temp }}/build/Starling.pck
+            ${{ runner.temp }}/build/Starling.pck.sha256
+            ${{ runner.temp }}/build/Deck-updater.tar.gz
+            ${{ runner.temp }}/build/Starling-SteamDeck.tar.gz
+            ${{ runner.temp }}/build/Downloads.sha256
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.repository == 'VictimAutopsy/Starling'
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: tested-pack
+      - name: Publish tested pack
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c Starling.pck.sha256
+          sha256sum -c Downloads.sha256
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          [[ "$head" == "$GITHUB_SHA" ]] || exit 0
+          tag="harbor-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          gh release create "$tag" Starling.pck Starling.pck.sha256 Deck-updater.tar.gz Starling-SteamDeck.tar.gz Downloads.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Starling Harbor $tag" --latest --notes "Extract Starling-SteamDeck.tar.gz and add Play-Deck.sh to Steam. Already installed? Extract Deck-updater.tar.gz into your game folder once. Future pack updates install on launch without sign-in. Commit $GITHUB_SHA."

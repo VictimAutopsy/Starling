@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# For the owner's local-only bare repository. Never install on an untrusted remote.
+set -euo pipefail
+while read -r old sha ref; do
+    [[ "$ref" == refs/heads/master && ! "$sha" =~ ^0+$ ]] || continue
+    repo=$(git rev-parse --absolute-git-dir)
+    releases="$repo/releases"
+    mkdir -p "$releases"
+    exec 9>"$releases/build.lock"
+    flock 9
+    [[ $(git rev-parse "$ref") == "$sha" ]] || continue
+    if [[ ! -d "$releases/$sha" ]]; then
+        work=$(mktemp -d "$releases/.build.XXXXXXXX")
+        trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$work"' EXIT
+        mkdir "$work/src"
+        git archive "$sha" | tar -x -C "$work/src"
+        (
+            unset $(git rev-parse --local-env-vars)
+            cd "$work/src"
+            python3 tools/test_updater.py
+            bash tools/release.sh "$work/build"
+        )
+        mkdir "$work/ready"
+        mv "$work/build"/Starling.pck* "$work/ready/"
+        mv "$work/ready" "$releases/$sha"
+    fi
+    if [[ $(git rev-parse "$ref") == "$sha" ]]; then
+        ln -s "$sha" "$releases/.next-$$"
+        mv -Tf "$releases/.next-$$" "$releases/latest"
+        echo "Verified Harbor pack at $releases/latest"
+    fi
+done
