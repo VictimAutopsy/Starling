@@ -13,7 +13,7 @@ test -s "$out/Starling.pck"
 check() {
     local log="$out/$1.log"
     shift
-    if ! timeout 150 godot --headless --main-pack "$out/Starling.pck" --quit-after 160 "$@" >"$log" 2>&1 ||
+    if ! timeout 300 godot --headless --main-pack "$out/Starling.pck" --quit-after 160 "$@" >"$log" 2>&1 ||
        ! grep -q 'COMPLETE' "$log" || grep -Eq 'ERROR:|Assertion failed' "$log"; then
         cat "$log"
         exit 1

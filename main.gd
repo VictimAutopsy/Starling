@@ -1,12 +1,16 @@
 extends "res://art.gd"
-const THEMES=[
+const Atlas=preload("res://atlas.gd")
+var THEMES=[
 	["Pippin","Copper","269763","c1d749","058463","ff8a42","56c9ff"],
 	["Sorbet","Cobalt","d95452","ffa84d","fa7e59","4fcbff","ffa791"],
 	["Cirrus","Frost","599fc9","dafff6","507bd1","91ffff","6a9dff"],
 	["Lyric","Prism","8249b6","ff8dbc","da4985","ffe94a","c69fff"],
 	["Ember","Titanium","713e52","db7344","ffb042","b0bbff","ed7974"],
 	["Tide","Opal","176984","49c5c1","643ec2","ff9adf","7ff4ed"]]
-const CENTERS=[Vector3.ZERO,Vector3(33,62,-214),Vector3(-218,97,-87),Vector3(440,320,-2140),Vector3(190,400,-2020),Vector3(513,255,-1880)]
+const OLD_CENTERS=[Vector3.ZERO,Vector3(33,62,-214),Vector3(-218,97,-87),Vector3(440,320,-2140),Vector3(190,400,-2020),Vector3(513,255,-1880)]
+# Compressed navigation coordinates, in metres. Each spiral contains three ports.
+var CENTERS=[Vector3.ZERO,Vector3(680,390,-1670),Vector3(-2120,510,-760),
+	Vector3(20300,1860,-9300),Vector3(18800,2270,-11340),Vector3(21900,1450,-10800)]
 const PALETTE=["fff3da","17babc","ffbb22","fe5941","8969ff","244462"]
 const PLANET=preload("res://planet.gd")
 var field=preload("res://field.gd").new()
@@ -68,7 +72,7 @@ func _ready():
 	get_tree().auto_accept_quit=false
 	fx=preload("res://effects.gd").new()
 	add_child(fx)
-	galaxies=[galaxy(Vector3(-92,-80,-130),"53c9ff"),galaxy(Vector3(385,218,-2020),"ce88ff")]
+	galaxies=[galaxy(Vector3(-580,-350,-920),"53c9ff"),galaxy(Vector3(20200,1550,-10400),"ce88ff")]
 	var env=Environment.new()
 	env.background_mode=Environment.BG_SKY
 	env.sky=Sky.new()
@@ -107,7 +111,8 @@ func _ready():
 	fill.rotation_degrees=Vector3(37,150,0)
 	fill.light_color=Color("aedaff")
 	fill.light_energy=.22
-	for i in range(6):
+	Atlas.populate(self)
+	for i in range(CENTERS.size()):
 		var w=PLANET.new()
 		add_child(w)
 		w.position=CENTERS[i]
@@ -137,7 +142,7 @@ func _ready():
 	ship.hide()
 	cam=Camera3D.new()
 	add_child(cam)
-	cam.far=3900
+	cam.far=34000
 	cam.near=.095
 	var grade=ColorRect.new()
 	add_child(grade)
@@ -233,12 +238,17 @@ func _input(e):
 		if cabin.active:
 			cabin.button(k)
 			return
+		if hud.chart and k in [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
+			beacon=-1
+			var delta={KEY_UP:-6,KEY_DOWN:6,KEY_LEFT:-1,KEY_RIGHT:1}
+			destination=posmod(destination+delta[k],worlds.size())
+			return
 		if (hud.chart or hud.help) and k not in [KEY_G,KEY_TAB,KEY_I,KEY_H]: return
 		if field.current_room!="":
 			if k==KEY_Z: field.leave()
 			if k==KEY_E: field.use_room()
 			if k==KEY_Q and fruit>0:
-				life=minf(100,life+35)
+				life=minf(100,life+(55 if field.specialty(4) else 35))
 				fruit-=1
 				fx.play("fruit")
 			return
@@ -255,7 +265,7 @@ func _input(e):
 		match k:
 			KEY_SPACE:
 				if mode==0 and jump==0:
-					jump=5.5
+					jump=7.4 if field.has_trait(3) else 5.5
 					fx.play("jump",-17.)
 				elif mode==0 and cabin.installed[0] and not cabin.used_jump:
 					jump=7.
@@ -282,7 +292,7 @@ func _input(e):
 				else: interact()
 			KEY_TAB:
 				beacon=-1
-				destination=(destination+1)%6
+				destination=(destination+1)%worlds.size()
 			KEY_G:
 				if station.size():
 					if beacon<0 and expedition.ready_decks.size():
@@ -322,8 +332,8 @@ func _input(e):
 				if fruit>0:
 					fruit-=1
 					fx.play("fruit")
-					life=minf(100,life+35)
-					say("Fruit ration   +35")
+					life=minf(100,life+(55 if field.specialty(4) else 35))
+					say("Fruit ration   +55" if field.specialty(4) else "Fruit ration   +35")
 				else: say("Chop a tree to gather fruit")
 	if paused or menu or hud.chart or hud.help or hud.mixer: return
 	if builder.state==builder.CATALOG and e is InputEventMouseButton and e.pressed:
@@ -445,7 +455,7 @@ func scan(tree):
 	var matches=[]
 	for n in world.nodes:
 		if n.get_meta("tree")==tree: matches.append(n)
-	scanner_target=expedition.nearest(pos,100,matches)
+	scanner_target=expedition.nearest(pos,world.radius*2.+10.,matches)
 	if not scanner_target:
 		say("No deposits left here" if not tree else "No trees left here")
 		return
@@ -461,13 +471,14 @@ func harvest(dig):
 			say("Bedrock")
 			return
 		fx.play("dirt")
-		fx.surface(fx.GROUND[worlds.find(world)],-13.)
+		fx.surface(fx.GROUND[world.kind],-13.)
 		world.dig(d)
 		field.settle_plants(d)
 		for n in world.nodes:
 			if n.position.normalized().distance_to(d)*world.radius<2: n.position=n.position.normalized()*world.height(n.position.normalized())
-		bag[1]+=1
-		say("+1 clay")
+		var clay=2 if field.specialty(2) else 1
+		bag[1]+=clay
+		say("+%d clay"%clay)
 		burst(world.surface(d),"d78e52")
 	elif target:
 		var tree=target.get_meta("tree")
@@ -481,13 +492,14 @@ func harvest(dig):
 			tween.tween_property(target,"scale",size*Vector3(1.09,.84,1.09),.08)
 			tween.tween_property(target,"scale",size,.19)
 		else:
-			var idx=0 if tree else worlds.find(world)+2
-			bag[idx]+=3
-			if tree: fruit+=1
-			say("+3 wood & fruit" if tree else "+3 "+world.theme[1])
-			if not tree and idx-2 not in expedition.surveyed:
+			var idx=0 if tree else world.kind+2
+			var yield_count=4 if (field.specialty(1) if tree else field.has_trait(4)) else 3
+			bag[idx]+=yield_count
+			if tree: fruit+=2 if field.has_trait(0) else 1
+			say("+%d wood & fruit"%yield_count if tree else "+%d "%yield_count+world.theme[1])
+			if not tree and worlds.find(world)<6 and idx-2 not in expedition.surveyed:
 				expedition.surveyed.append(idx-2)
-				say("+3 "+world.theme[1]+"    /    Sample %d of 6"%expedition.surveyed.size())
+				say("+%d "%yield_count+world.theme[1]+"    /    Sample %d of 6"%expedition.surveyed.size())
 			if target==scanner_target: scan_time=0
 			world.nodes.erase(target)
 			if tree: tween.tween_property(target,"rotation:z",target.rotation.z+1.4,.39).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -622,7 +634,7 @@ func skirt(center,r,old,travel):
 
 func walk(dt,move):
 	var old=pos
-	var speed_limit=7. if key(KEY_SHIFT) else 4.
+	var speed_limit=(9.5 if field.has_trait(1) else 7.) if key(KEY_SHIFT) else 4.
 	var travel=frame*move*dt*speed_limit
 	pos+=travel
 	if travel.length_squared()>.0000001 and pos.distance_to(world.position)-world.height(radial())<1.5:
@@ -673,6 +685,15 @@ var digging=false
 func goal():
 	return station[beacon].position if beacon>=0 else CENTERS[destination]
 
+# Limit acceleration by free space, including the approach to orbital builds.
+func deep_speed(base):
+	var clearance=altitude()
+	for n in station:
+		clearance=minf(clearance,pos.distance_to(n.position))
+	for n in orbit.projects:
+		clearance=minf(clearance,pos.distance_to(n.position))
+	return base+minf(1450.,maxf(0.,clearance-56.)*.88)*(base/46.)
+
 func fly(dt,move):
 	if cabin.cruising:
 		if move.length()>0 or key(KEY_X) or key(KEY_SPACE) or key(KEY_CTRL): cabin.brake("Manual control")
@@ -695,10 +716,12 @@ func fly(dt,move):
 	var limit=7.
 	if mode==1:
 		limit=lerpf(12.,(208. if mods[0] else 125.) if key(KEY_SHIFT) else 46.,smoothstep(1,56,altitude()))
+		limit=deep_speed(limit)
 		if fast_relay: limit*=1.+.40*smoothstep(40,100,altitude())
 		if vertical!=0 and altitude()<18: move=frame.inverse()*radial()*vertical+Vector3(move.x,0,move.z)
 	if beacon>=0: limit=minf(limit,maxf(3,pos.distance_to(goal())*.95))
 	speed=speed.lerp(frame*move.limit_length()*limit,1-exp(-dt*5))
+	if mode==1: speed=speed.limit_length(limit*1.18)
 	if key(KEY_X): speed=Vector3.ZERO
 	var previous=pos
 	pos+=speed*dt
@@ -715,7 +738,7 @@ func fly(dt,move):
 			launched=false
 			fx.hull("landing",-7.)
 			fx.hull("vent",-14.)
-			fx.surface(fx.GROUND[worlds.find(world)],-9.)
+			fx.surface(fx.GROUND[world.kind],-9.)
 			align_up(d)
 			var i=worlds.find(world)
 			if not i in visited: visited.append(i)
@@ -754,7 +777,7 @@ func _process(dt):
 		var move=Vector3(float(key(KEY_D))-float(key(KEY_A)),0,float(key(KEY_S))-float(key(KEY_W))).limit_length()
 		var analog=pad.stick(JOY_AXIS_LEFT_X)
 		move=(move+Vector3(analog.x,0,analog.y)).limit_length()
-		field.crop_time=maxf(0,field.crop_time-dt)
+		field.crop_time=maxf(0,field.crop_time-dt*(2. if field.has_trait(5) else 1.))
 		if orbit.room:
 			orbit.walk(dt,move)
 			fx.tick(dt,move.length())
@@ -780,6 +803,7 @@ func _process(dt):
 
 func survive(dt):
 	var drain=0. if mode==1 else (.32 if world==worlds[0] and mode==0 else .95)
+	if field.has_trait(2): drain*=.65
 	if mods[1]: drain*=.5
 	if expedition.finished and not fast_relay: drain*=.5
 	if mods[2] and mode==1: life=minf(100,life+dt*5)
@@ -875,11 +899,16 @@ func update_environment():
 	sky_mat.set_shader_parameter("pole",radial())
 	sky_mat.set_shader_parameter("tint",Color(world.theme[6]))
 	for w in worlds:
+		if w.index>=6 and w!=world and not w.proxy and pos.distance_to(w.position)>w.radius+450:
+			w.retire()
+		if w.proxy:
+			if pos.distance_to(w.position)>w.radius+190: continue
+			w.realize()
 		w.cloud.rotation.y=clock*.012
 		w.halo.material_override.set_shader_parameter("strength",smoothstep(5.,19.,pos.distance_to(w.position)-w.radius))
-		if handheld: w.cull_surface(pos)
-		var close=pos.distance_to(w.position)<116
-		w.cloud.visible=pos.distance_to(w.position)<180
+		w.cull_surface(pos)
+		var close=pos.distance_to(w.position)<w.radius+80
+		w.cloud.visible=pos.distance_to(w.position)<w.radius+155
 		if w.get_meta("close",-1)!=int(close):
 			w.set_meta("close",int(close))
 			for n in w.nodes: n.visible=close and not n.get_meta("over_horizon",false)
@@ -893,14 +922,52 @@ func save_game():
 	for n in orbit.projects: plans.append([n.transform,n.get_meta("type"),n.get_meta("progress")])
 	var terrain=[]
 	for w in worlds:
-		var left=[]
-		for n in w.nodes: left.append([n.position,n.get_meta("hits"),n.get_meta("tree"),n.scale])
-		terrain.append([w.cuts,left])
-	if not Archive.write_slot(SAVE,[state,parts,terrain,expedition.surveyed,station.find(relay_deck),fast_relay,[field.records,field.stripe,field.deposits,field.crop_time,field.one_person,cabin.cargo,cabin.installed,plans]]):
+		terrain.append(w.snapshot())
+	if not Archive.write_slot(SAVE,[state,parts,terrain,expedition.surveyed,station.find(relay_deck),fast_relay,[field.records,field.stripe,field.deposits,field.crop_time,field.one_person,cabin.cargo,cabin.installed,plans,2]]):
 		say("Save failed   /   Check storage")
 		return
 	fx.play("save")
 	say("Expedition saved")
+# Translate connected modules together so their ports stay aligned.
+func expanded_point(point):
+	var id=0
+	for i in range(1,6):
+		if point.distance_squared_to(OLD_CENTERS[i])<point.distance_squared_to(OLD_CENTERS[id]): id=i
+	var offset=point-OLD_CENTERS[id]
+	var elevation=offset.length()-[36.,29.,41.,34.,38.,30.][id]
+	var w=worlds[id]
+	var d=offset.normalized() if offset.length()>.01 else Vector3.UP
+	return w.position+d*(w.height(d) if elevation<2. else w.radius+elevation)
+
+func expand_save(data,extra):
+	var s=data[0]
+	var parts=data[1].duplicate()
+	if extra.size()>7: parts.append_array(extra[7])
+	var anchors=[]
+	while parts.size():
+		var first=parts.pop_back()
+		var origin=first[0].origin
+		var delta=expanded_point(origin)-origin
+		var connected=[first]
+		while connected.size():
+			var item=connected.pop_back()
+			var point=item[0].origin
+			for other in parts.duplicate():
+				if point.distance_to(other[0].origin)<7.:
+					connected.append(other)
+					parts.erase(other)
+			anchors.append([point,delta])
+			item[0].origin+=delta
+	for idx in [0,6]:
+		var old=s[0] if idx==0 else s[6].origin
+		var moved=expanded_point(old)
+		for anchor in anchors:
+			if old.distance_to(anchor[0])<8.:
+				moved=old+anchor[1]
+				break
+		if idx==0: s[0]=moved
+		else: s[6].origin=moved
+
 func restore(backup=false):
 	var path=SAVE+".bak" if backup else SAVE
 	var data=Archive.read_slot(path)
@@ -914,6 +981,7 @@ func restore(backup=false):
 	field.records=extra[0]
 	field.stripe=extra[1]
 	field.deposits=extra[2]
+	while field.deposits.size()<worlds.size(): field.deposits.append(0)
 	field.crop_time=extra[3]
 	field.one_person=extra[4]
 	cabin.cargo=extra[5] if extra.size()>5 else [0,0,0,0,0,0,0,0]
@@ -922,6 +990,7 @@ func restore(backup=false):
 	cabin.cruising=false
 	field.species=-1
 	var s=data[0]
+	if extra.size()<9: expand_save(data,extra)
 	beacon=-1
 	pos=s[0]; frame=s[1]; pitch=s[2]; mode=s[3]; built=s[4]; launched=s[5]; ship.transform=s[6]
 	paint=s[7]; trim=s[8]; style=s[9]; mods=s[10]; bag=s[11]; visited=s[12]; life=s[13]; destination=s[15]; fruit=s[16]
@@ -954,20 +1023,15 @@ func restore(backup=false):
 		for i in range(6):
 			if bag[i+2]>0 or mods[[2,0,0,1,1,2][i]] or (i==0 and built):
 				expedition.surveyed.append(i)
-	for i in range(6):
+	for i in range(worlds.size()):
 		var w=worlds[i]
-		var saved=data[2][i]
-		if w.cuts!=saved[0]:
-			w.cuts=saved[0]
-			w.rebuild()
-		for n in w.nodes: n.queue_free()
-		w.nodes.clear()
-		for entry in saved[1]:
-			w.spawn(entry[0].normalized(),entry[2])
-			if entry.size()>3: w.nodes.back().scale=entry[3]
-			w.nodes.back().set_meta("hits",entry[1])
-		w.set_meta("close",-1)
+		var saved=data[2][i] if i<data[2].size() else []
+		if w.proxy:
+			w.pending=saved
+		else:
+			w.apply_snapshot(saved)
 	world=worlds[s[14]]
+	if world.proxy: world.realize()
 	say("Expedition restored")
 
 func run_checks():
@@ -1036,6 +1100,7 @@ func run_checks():
 	assert(mods==[true,true,true] and bag[0]==5 and station.size()==1 and worlds[0].cuts.size()==3)
 	assert(fruit==4)
 	var legacy=Archive.read_slot(SAVE).slice(0,3)
+	legacy[2].resize(6)
 	for saved_world in legacy[2]:
 		for node in saved_world[1]: node.resize(3)
 	assert(Archive.write_slot(SAVE,legacy))
@@ -1066,7 +1131,7 @@ func capture(label):
 
 func check_relay():
 	await get_tree().process_frame
-	for w in worlds:
+	for w in worlds.slice(0,6):
 		world=w
 		for n in w.nodes:
 			if not n.get_meta("tree"):
@@ -1074,7 +1139,7 @@ func check_relay():
 				for j in range(3): harvest(false)
 				break
 	assert(expedition.surveyed.size()==6)
-	pos=Vector3(0,36,0)
+	pos=worlds[0].surface(Vector3.UP)
 	world=worlds[0]
 	bag[0]=12
 	bag[1]=12
@@ -1084,7 +1149,7 @@ func check_relay():
 	craft()
 	mode=2
 	launched=true
-	pos=Vector3(0,84,0)
+	pos=Vector3.UP*(world.radius+48.)
 	frame=Basis.IDENTITY
 	ship.position=pos+Vector3(5,0,-6)
 	ship.basis=Basis(Vector3.UP,-.48)

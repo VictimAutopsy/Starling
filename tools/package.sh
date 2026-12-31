@@ -10,6 +10,6 @@ mkdir "$game"
 install -m755 "$runtime" "$game/godot-runtime"
 install -m755 Play.sh Play-Deck.sh "$game/"
 install -m644 "$out/Starling.pck" update.py UPDATES.md Godot-LICENSE.txt visual/OFL.txt DECK.md "$game/"
-tar -C "$game" -czf "$out/Deck-updater.tar.gz" Play-Deck.sh update.py UPDATES.md
+tar -C "$game" -czf "$out/Deck-updater.tar.gz" Play.sh Play-Deck.sh update.py UPDATES.md
 tar -C "$out" -czf "$out/Starling-SteamDeck.tar.gz" Starling-Harbor
 (cd "$out" && sha256sum *.tar.gz > Downloads.sha256)

@@ -9,6 +9,12 @@ var rng=RandomNumberGenerator.new()
 var cloud
 var halo
 var species
+var kind
+var proxy
+var pending=[]
+var index
+var base_nodes=[]
+var relief=1.65
 var turf=[]
 var cell_cursor=0
 var resource_cursor=0
@@ -18,8 +24,8 @@ var blooms=[]
 var cells={}
 var patches=[]
 var ground_material
-const STEPS=74
-const PATCH=19
+const STEPS=148
+const PATCH=37
 func register_cut(d):
 	var p=d*radius
 	var low=Vector3i(((p-Vector3.ONE*1.9)/4).floor())
@@ -41,7 +47,7 @@ func depth(d):
 	return result
 
 func height(d):
-	return maxf(radius+noise.get_noise_3dv(d*radius)*1.65-depth(d),radius-3.8)
+	return maxf(radius+noise.get_noise_3dv(d*radius)*relief-depth(d),radius-3.8)
 func surface(d):
 	return position+d*height(d)
 
@@ -75,7 +81,7 @@ func rebuild():
 							var d=(up+a*(2.*x/STEPS-1)+b*(2.*y/STEPS-1)).normalized()
 							bounds=AABB(d*radius,Vector3.ZERO) if dirs.is_empty() else bounds.expand(d*radius)
 							dirs.append(d)
-							heights.append(radius+noise.get_noise_3dv(d*radius)*1.65)
+							heights.append(radius+noise.get_noise_3dv(d*radius)*relief)
 							colors.append(Color(theme[2]).lerp(Color(theme[3]),clampf(.5+noise.get_noise_3dv(d*95),0,1)))
 					patches.append({"node":mesh,"bounds":bounds.grow(1.91),"dirs":dirs,"heights":heights,"colors":colors,"width":width,"rows":rows})
 	for patch in patches: update_patch(patch)
@@ -109,11 +115,61 @@ func update_patch(patch):
 func setup(source,data,id):
 	art=source
 	theme=data
-	species=id%3
-	radius=[36.,29.,41.,34.,38.,30.][id]
+	index=id
+	kind=source.Atlas.kind(id)
+	species=kind%3
+	radius=[99.,73.,143.,102.,124.,96.][id] if id<6 else 74.+(id*29)%70
 	rng.seed=4321+id
 	noise.seed=99+id
 	noise.frequency=.059
+	if id>=6:
+		noise.frequency=.026+.006*(id%8)
+		relief=1.2+.21*(id%7)
+		proxy=art.part(self,Vector3.ZERO,Vector3.ONE*radius*2.,theme[2],"rock")
+		return
+	realize()
+
+# Keep only serializable resources and excavation data beyond approach range.
+func retire():
+	pending=snapshot()
+	for child in get_children(): child.queue_free()
+	nodes.clear()
+	patches.clear()
+	turf.clear()
+	blooms.clear()
+	base_nodes.clear()
+	cells.clear()
+	cuts=[]
+	halo=null
+	cloud=null
+	horizon_active=false
+	set_meta("close",-1)
+	setup(art,theme,index)
+
+func snapshot():
+	if proxy: return pending
+	var left=[]
+	for n in nodes: left.append([n.position,n.get_meta("hits"),n.get_meta("tree"),n.scale])
+	return [cuts,left]
+
+func apply_snapshot(saved):
+	if saved.is_empty(): saved=base_nodes
+	if cuts!=saved[0]:
+		cuts=saved[0]
+		rebuild()
+	for n in nodes: n.queue_free()
+	nodes.clear()
+	for entry in saved[1]:
+		spawn(entry[0].normalized(),entry[2])
+		if entry.size()>3: nodes.back().scale=entry[3]
+		nodes.back().set_meta("hits",entry[1])
+	set_meta("close",-1)
+
+func realize():
+	if proxy:
+		proxy.queue_free()
+		proxy=null
+	var id=index
 	var m=art.material("ffffff","soil").duplicate()
 	m.vertex_color_use_as_albedo=true
 	m.uv1_scale=Vector3.ONE*.37
@@ -159,12 +215,15 @@ func setup(source,data,id):
 		ring.add_child(r)
 	if id==0:
 		for p in [Vector3(-3,36,-4),Vector3(4,36,-9),Vector3(-8,36,-12),Vector3(9,36,-6),Vector3(-6,36,4),Vector3(2,36,-3),Vector3(-1,36,-8),Vector3(6,36,1),Vector3(-4,36,-9)]:
-			spawn(p.normalized(),p.x in [-3.,4.,-8.,9.,-6.])
-	for i in range(198):
+			spawn(Vector3(p.x,radius,p.z).normalized(),p.x in [-3.,4.,-8.,9.,-6.])
+	for i in range(roundi(radius*4.8)):
 		var d=direction()
-		if id==0 and d.y>.91: continue
+		if id==0 and d.distance_to(Vector3.UP)*radius<16: continue
 		spawn(d,i%2==0)
 	flowers(id)
+	if id>=6: base_nodes=snapshot()
+	if pending.size(): apply_snapshot(pending)
+	pending=[]
 func direction():
 	var y=rng.randf_range(-1,1)
 	var a=rng.randf()*TAU
@@ -177,16 +236,16 @@ func flowers(id):
 	blade.radial_segments=6
 	var m=StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo=true
-	for i in range(1800):
+	for i in range(4200):
 		var d=direction()
-		if id==0 and i<250: d=Vector3(rng.randf_range(-11,11),36,rng.randf_range(-13,5)).normalized()
+		if id==0 and i<250: d=Vector3(rng.randf_range(-11,11),radius,rng.randf_range(-13,5)).normalized()
 		var frame=Basis(Quaternion(Vector3.UP,d)).rotated(d,rng.randf()*TAU)
 		for j in range(3):
 			var fl=i%5==0 and j==1
 			var s=Vector3(.16,.15,.16) if fl else Vector3(.095,.34+rng.randf()*.27,.09)
 			var t=Transform3D(frame*Basis(Vector3.BACK,(1-j)*.68),d*height(d)+frame*Vector3((j-1)*.16,.28 if fl else .08,0))
 			t.origin-=d*height(d)
-			var cell=Vector3i((d*3.).floor()) if art.get("handheld") else Vector3i.ZERO
+			var cell=Vector3i((d*3.).floor())
 			if not groups.has(cell): groups[cell]=[]
 			var hue=Color(["ffab24","fff1bd","ff7459"][i%3] if fl else theme[2 if j==0 else 3]).lightened(.12)
 			groups[cell].append([d,t.scaled_local(s),hue])

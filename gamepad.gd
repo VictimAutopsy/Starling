@@ -87,7 +87,7 @@ func event(e):
 	elif g.hud.mixer or g.cabin.hold_open or g.cabin.bench_open:
 		send(KEY_SPACE if b==JOY_BUTTON_A else KEY_ESCAPE if b in [JOY_BUTTON_B,JOY_BUTTON_START] else k)
 	elif g.hud.chart or g.hud.help:
-		send({JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_BACK:KEY_ESCAPE,JOY_BUTTON_DPAD_RIGHT:KEY_TAB,JOY_BUTTON_DPAD_LEFT:KEY_G}.get(b,0))
+		send({JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_BACK:KEY_ESCAPE,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_RIGHT:KEY_TAB,JOY_BUTTON_DPAD_LEFT:KEY_G}.get(b,0))
 	elif g.menu:
 		if k in [KEY_UP,KEY_DOWN]: workshop=posmod(workshop+(1 if k==KEY_DOWN else -1),7)
 		if b==JOY_BUTTON_A: send(KEY_1+workshop)

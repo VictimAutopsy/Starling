@@ -40,6 +40,32 @@ class Updates(unittest.TestCase):
         self.assertEqual(self.pack.read_bytes(), b"working")
         self.assertTrue((self.root / "updates.off").exists())
 
+    def test_atlas_preview_does_not_downgrade(self):
+        self.release["tag_name"] = "harbor-1-1"
+        self.assertIn("Waiting", self.install(self.payload))
+        self.assertEqual(self.pack.read_bytes(), b"working")
+
+    def test_same_release_repairs_replaced_pack(self):
+        self.install(self.payload)
+        self.pack.write_bytes(b"stale")
+        self.install(self.payload)
+        self.assertEqual(self.pack.read_bytes(), self.payload)
+
+    def test_both_launchers_check_and_respect_pause(self):
+        runtime = self.root / "godot-runtime"
+        runtime.write_text('#!/bin/sh\necho "$@"\n')
+        runtime.chmod(0o700)
+        for name in ["Play.sh", "Play-Deck.sh"]:
+            launcher = shutil.copy(SOURCE / name, self.root)
+            (self.root / "update.py").write_text('print("check executed")')
+            subprocess.check_output(["sh", launcher])
+            self.assertIn("check executed", (self.root / "update.log").read_text())
+            paused = self.root / "updates.off"
+            paused.touch()
+            subprocess.check_output(["sh", launcher])
+            self.assertIn("paused", (self.root / "update.log").read_text())
+            paused.unlink()
+
     def test_invalid(self):
         for data in [self.payload[:-1], self.payload + b"x", self.payload[:-1]+b"x", bytes(len(self.payload))]:
             with self.assertRaises(ValueError):

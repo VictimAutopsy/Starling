@@ -294,12 +294,13 @@ func galaxy(center,shade):
 	var n=MultiMeshInstance3D.new()
 	add_child(n)
 	n.position=center
+	n.scale=Vector3.ONE*5.
 	n.rotation=Vector3(.27,.16,.29)
 	var m=MultiMesh.new()
 	m.transform_format=MultiMesh.TRANSFORM_3D
 	m.use_colors=true
 	m.mesh=QuadMesh.new()
-	m.instance_count=4400
+	m.instance_count=9200
 	n.multimesh=m
 	n.cast_shadow=0
 	var mat=ShaderMaterial.new()
@@ -308,8 +309,8 @@ func galaxy(center,shade):
 	for i in range(m.instance_count):
 		var r=pow(rng.randf(),1.32)*710
 		var a=r*.007+PI*(i%2)+rng.randfn(0,.26)
-		var size=rng.randf_range(3,12) if i%4 else rng.randf_range(11,36)
-		var p=Vector3(cos(a)*r,rng.randfn(0,24),sin(a)*r)
+		var size=rng.randf_range(2,8) if i%5 else rng.randf_range(9,24)
+		var p=Vector3(cos(a)*r,rng.randfn(0,9+42*exp(-r/98.)),sin(a)*r)
 		m.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*size),p))
 		m.set_instance_color(i,Color(shade).lerp(Color("fff2bc"),pow(1-r/710,5)))
 	return mat

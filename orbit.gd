@@ -425,7 +425,7 @@ func use():
 				g.fx.play("fruit")
 			else: g.say("Fruit ready in %d s"%ceili(g.field.crop_time))
 		3:
-			g.destination=(g.destination+1)%6
+			g.destination=(g.destination+1)%g.worlds.size()
 			g.beacon=-1
 			g.say("Tracking "+g.THEMES[g.destination][0])
 		5:

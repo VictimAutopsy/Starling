@@ -83,6 +83,13 @@ func brake(reason):
 
 func travel(dt):
 	var g=game
+	# Substeps keep the approach brake reliable on slow frames.
+	if dt>.05:
+		while dt>0 and cruising:
+			travel(minf(dt,.05))
+			dt-=.05
+		return
+	g.speed=g.speed.normalized()*g.deep_speed(76. if g.mods[0] else 52.)*(1.4 if g.fast_relay else 1.)
 	var next=g.pos+g.speed*dt
 	for w in g.worlds:
 		var dist=w.position.distance_to(next)
@@ -146,7 +153,7 @@ func button(k):
 					game.say("Rested   /   Life restored")
 				else: game.say("Bring 1 fruit to rest")
 			"Chart":
-				game.destination=(game.destination+1)%6
+				game.destination=(game.destination+1)%game.worlds.size()
 				game.beacon=-1
 				game.fx.play("scan")
 			_: game.say("Approach a console")
@@ -178,7 +185,8 @@ func update_room(dt,move):
 	if console!=prev and console!="": g.fx.play("click",-23.)
 	orrery.rotation.y=g.clock*.21
 	for i in range(map_orbs.size()):
-		map_orbs[i].scale=Vector3.ONE*(.23 if i==g.destination else .125)
+		map_orbs[i].material_override=material(g.THEMES[g.destination-g.destination%6+i][3],"light")
+		map_orbs[i].scale=Vector3.ONE*(.23 if i==g.destination%6 else .125)
 	for i in range(lightbars.size()): lightbars[i].visible=i*capacity()<total()*8
 	pointer.rotation.y=g.clock*.55
 

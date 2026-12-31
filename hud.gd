@@ -252,7 +252,7 @@ func play():
 	if g.target:
 		actions.append(("RT  " if pad else "LMB  ")+("Chop" if g.target.get_meta("tree") else "Mine")+"  %d/3"%g.target.get_meta("hits"))
 	if f.portal or f.habitat: actions.append("Y  Enter" if pad else "Z  Enter")
-	elif f.nearby: actions.append(("Y  Feed " if pad else "N  Feed ")+f.NAMES[f.species])
+	elif f.nearby: actions.append(f.NAMES[f.species] if f.species in f.records else ("Y  Feed " if pad else "N  Feed ")+f.NAMES[f.species])
 	actions.append("LT  Dig" if pad else "RMB  Dig")
 	if g.builder.planter(): actions.append("X  Harvest" if pad else "E  Harvest")
 	actions.append("↑  Build" if pad else "B  Build")
@@ -308,23 +308,27 @@ func cargo():
 	var x=w/2-376
 	var y=h/2-263
 	paper(x,y,752,526)
-	label(x+35,y+55,"Star chart",32,INK)
+	var page=int(g.destination/6)
+	label(x+35,y+55,"%d/6   "%(page+1)+g.Atlas.SECTORS[page],26,INK)
 	label(x+260,y+51,"Wood  %d     Clay  %d     Fruit  %d     Rooms  %d"%[g.bag[0],g.bag[1],g.fruit,g.station.size()],18,SEA)
 	for col in range(2):
 		var px=x+31+col*355
 		label(px,y+109,"Clover galaxy" if col==0 else "Violet galaxy",22,POP)
 		for i in range(3):
-			var id=col*3+i
+			var id=page*6+col*3+i
 			var row=y+164+i*93
 			var t=g.THEMES[id]
 			if id==g.destination and g.beacon<0: panel(px-7,row-39,337,80,Color("f8cf8f"),16)
-			world_icon(Vector2(px+36,row),id,23)
+			world_icon(Vector2(px+36,row),id,15.+g.worlds[id].radius*.08)
 			label(px+86,row-4,t[0],22,INK)
-			label(px+86,row+22,t[1]+"  ×"+str(g.bag[2+id]),17,SEA)
-			label(px+216,row-5,"%d m"%g.pos.distance_to(g.CENTERS[id]),17,INK)
-			label(px+216,row+21,"Sampled" if id in g.expedition.surveyed else ("Visited" if id in g.visited else "Uncharted"),16,POP)
-	label(x+35,y+431,"Wildlife  %d/6         Surveys  %d/6         Relays  %d         %s"%[g.field.records.size(),g.expedition.surveyed.size(),g.expedition.ready_decks.size(),g.field.BIOMES[g.worlds.find(g.world)]],18,SEA)
-	label(x+35,y+490,"→   Planet       ←   Station       B   Close" if g.pad.active else "Tab   Planet       G   Station       I   Close",18,INK)
+			label(px+86,row+22,t[1]+"  ×"+str(g.bag[2+g.worlds[id].kind]),17,SEA)
+			label(px+216,row-5,"%.1f km"%(g.pos.distance_to(g.CENTERS[id])/1000.),17,INK)
+			label(px+216,row+21,"Ø %d m"%int(g.worlds[id].radius*2)+("  ✓" if id in g.visited else ""),16,POP)
+	var target=g.destination
+	var status="Active" if target in g.field.records else "Feed"
+	label(x+35,y+423,"%s   •   %s   /   %s"%[g.field.NAMES[target],status,g.Atlas.benefit(target)],17,SEA)
+	label(x+35,y+455,"Wildlife %d/36      Landings %d/36      Aurora samples %d/6"%[g.field.records.size(),g.visited.size(),g.expedition.surveyed.size()],17,SEA)
+	label(x+35,y+493,"↑ ↓  Sector    →  Planet    ←  Station    B  Close" if g.pad.active else "↑ ↓  Sector     ← →  Planet     G  Station     I  Close",18,INK)
 
 func interior():
 	var f=g.field
@@ -335,6 +339,12 @@ func interior():
 		var count=0
 		for n in f.stocks:
 			if n.visible: count+=1
+		if count==0:
+			var status="Follow the lights to the Lantern Bloom"
+			if f.bloom.opening<1.: status="Lantern Bloom awakening"
+			elif f.bloom.resting: status="Lantern Bloom   •   "+("Life full" if g.life>=100 else "Restoring life")
+			ribbon(status+("      Y  Exit" if g.pad.active else "      Z  Exit"),h-46)
+			return
 		hint="Mine "+g.world.theme[1]+"   ×"+str(count)
 	ribbon(("X  "+hint+"      ↓  Eat      Y  Exit") if g.pad.active else "E  "+hint+"      Q  Eat      Z  Exit",h-46)
 

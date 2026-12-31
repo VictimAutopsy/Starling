@@ -1,5 +1,9 @@
 # Starling • Harbor
 
+## Atlas preview
+
+Open the chart with View. D-pad up and down switch between six sectors. Right cycles destinations. B closes the chart. Climb above 35 m and use D-pad up to cruise along your heading. Cruise accelerates in open space and brakes near a planet. Feed each new species with Y to unlock local benefits. The six original worlds in Hearth count toward Aurora.
+
 ## Harbor 1.2 construction and walking update
 
 For automatic updates, follow the one-time setup in UPDATES.md. Existing saves and controller mappings stay in place.

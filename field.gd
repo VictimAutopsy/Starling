@@ -1,14 +1,15 @@
 extends "res://art.gd"
 
-const NAMES=["Pufftail","Sunskip","Snowbell","Moonwing","Cinderhorn","Tidefin"]
+var NAMES=["Pufftail","Sunskip","Snowbell","Moonwing","Cinderhorn","Tidefin"]
 const BIOMES=["Orchards","Amber mesas","Frost groves","Bloom fields","Ash gardens","Coral woods"]
-const COATS=["ff8936","55d6df","aab9ff","ffc44e","ff7354","d996ff"]
+var COATS=["ff8936","55d6df","aab9ff","ffc44e","ff7354","d996ff"]
 var game
 var species=-1
 var pack=[]
 var records=[]
 var deposits=[0,0,0,0,0,0]
 var stripe=-1
+var territory=Vector3.ZERO
 var nearby
 var habitat
 var obscured=[]
@@ -23,6 +24,7 @@ var local_pos=Vector3.ZERO
 var yaw=0.
 var tilt=0.
 var stocks=[]
+var bloom
 var crop_time=0.
 var crop
 var portal=false
@@ -35,52 +37,127 @@ func setup(g):
 	cockpit()
 	seat.hide()
 
+# Pivots sit at the shoulders, wing roots and tail joints.
+func creature(animal,id):
+	var k=game.world.kind
+	var variant=int(id/6)
+	var fur=COATS[id]
+	var accent=game.world.theme[6]
+	var body=group(animal,Vector3.UP*[.49,.71,.31,.0,.66,.0][k])
+	var face=group(body,[Vector3(0,.32,-.4),Vector3(0,.53,-.52),Vector3(0,.04,-.59),Vector3(0,.08,-.31),Vector3(0,.03,-.76),Vector3(0,0,-.41)][k])
+	var wings=[]
+	var legs_anim=[]
+	var tail=[]
+	var eyes=[]
+	match k:
+		0: # Orchard hopper
+			part(body,Vector3.ZERO,Vector3(.98,.89,1.18),fur,"felt")
+			part(body,Vector3(0,.18,.62),Vector3.ONE*.65,WHITE,"felt")
+		1: # Two-legged mesa runner
+			part(body,Vector3.ZERO,Vector3(.54,.53,1.14),fur,"felt")
+			part(body,Vector3(0,.29,-.38),Vector3(.29,.68,.29),WHITE,"felt").rotation.x=-.42
+			part(face,Vector3(0,-.04,-.34),Vector3(.23,.57,.23),GOLD,"paint","gem").rotation.x=-PI/2
+			for j in [-1,0,1]:
+				part(body,Vector3(j*.14,.15,.69),Vector3(.16,.21,1.),accent,"felt").rotation.y=.21*j
+		2: # Six-legged glacier grazer
+			part(body,Vector3.ZERO,Vector3(1.46,.58,1.32),WHITE,"felt")
+			for j in range(7):
+				var a=j*TAU/7
+				part(body,Vector3(.39*sin(a),.33,.39*cos(a)),Vector3(.43,.78,.43),fur,"glass","gem").rotation.z=-.51*sin(a)
+			part(body,Vector3.UP*.51,Vector3(.62,1.,.62),accent,"paint","gem")
+		3: # Double-winged pollinator
+			part(body,Vector3.ZERO,Vector3(.29,.38,1.22),DARK,"felt")
+			for j in range(4):
+				part(body,Vector3(0,0,.19*j),Vector3(.32-j*.04,.33-j*.04,.12),GOLD,"light")
+		4: # Heavy plated grazer
+			part(body,Vector3.ZERO,Vector3(1.32,1.14,1.87),fur,"felt")
+			for j in range(4):
+				part(body,Vector3(0,.38,.38*j-.57),Vector3(1.19,.59,.64),DARK,"rock","gem")
+			part(face,Vector3(0,-.13,-.29),Vector3(.84,.42,.55),DARK,"felt")
+		5: # Ribbon ray
+			part(body,Vector3.ZERO,Vector3(1.32,.36,1.48),fur,"glass")
+			var joint=group(body,Vector3.BACK*.49)
+			for j in range(6):
+				tail.append(joint)
+				part(joint,Vector3.BACK*.14,Vector3(.19-.019*j,.14,.34),accent if j<5 else ICE,"paint" if j<5 else "light")
+				joint=group(joint,Vector3.BACK*.27)
+	var width=[1.03,.51,.66,.49,1.,.93][k]
+	var height=[.87,.47,.34,.44,.82,.29][k]
+	part(face,Vector3.ZERO,Vector3(width,height,width*.83),fur,"felt")
+	for side in [-1,1]:
+		var eye=group(face,Vector3(width*.255*side,.037,-width*.35))
+		eyes.append(eye)
+		part(eye,Vector3.ZERO,Vector3(.15,.18,.12),DARK,"glass")
+		part(eye,Vector3(-.025,.038,-.056),Vector3.ONE*.047,WHITE,"light")
+		if k in [0,3,4]:
+			var tip=group(face,Vector3(side*width*.32,height*.32,0))
+			tip.rotation.z=-side*(.87 if k==4 else .36)
+			part(tip,Vector3.UP*.32,Vector3(.046 if k==3 else .27,.75,.2),GOLD if k==4 else fur,"felt","gem" if k==4 else "ball")
+			if k==3: part(tip,Vector3.UP*.65,Vector3.ONE*.12,ICE,"light")
+		if k in [3,5]:
+			var wing=group(body,Vector3(side*.13,0,0))
+			wings.append(wing)
+			for j in range(2 if k==3 else 5):
+				var length=(1.37-.36*j) if k==3 else 1.9-.29*j
+				var fin=part(wing,Vector3(side*length*.48,0,-.21+j*(.59 if k==3 else .21)),Vector3(length,.11,.82 if k==3 else .41),accent if j%2 else fur,"felt")
+				fin.rotation.y=side*(.32-j*.51 if k==3 else -.23)
+				part(fin,Vector3(side*.26,.44,0),Vector3(.21,.37,.39),WHITE,"light")
+		for j in range([2,1,3,0,2,0][k]):
+			var leg=group(body,Vector3(side*[.28,.16,.59,0,.45,0][k],0,(j-([2,1,3,0,2,0][k]-1)*.5)*(.37 if k==2 else .76)))
+			legs_anim.append(leg)
+			var h=body.position.y
+			var thickness=[.28,.11,.19,0,.34,0][k]
+			part(leg,Vector3.DOWN*h*.46,Vector3(thickness,h,thickness),DARK,"felt")
+			part(leg,Vector3(0,-h+.075,-.08),Vector3(thickness+.06,.18,.37),GOLD if k==1 else WHITE,"felt")
+	# Each sector evolves a different display structure.
+	var crest=group(face,Vector3.UP*height*.43)
+	match variant:
+		1:
+			for j in range(-3,4):
+				var plume=group(crest)
+				plume.rotation.z=j*.43
+				part(plume,Vector3.UP*.24,Vector3(.18,.51,.08),accent,"felt")
+		2:
+			for j in [-1,1]:
+				part(crest,Vector3(j*.11,.42,0),Vector3(.16,1.,.16),accent,"glass","gem")
+		3:
+			for j in range(5):
+				part(crest,Vector3(0,.19,.17*j),Vector3(.17,.61,.33),accent,"felt").rotation.x=.74
+		4:
+			for j in range(-2,3):
+				part(body,Vector3(j*.13,.23,.44),Vector3(.16,.18,1.4),accent,"paint","gem").rotation.y=j*.5
+		5:
+			part(crest,Vector3.UP*.24,Vector3(.052,.54,.052),DARK).rotation.x=-.5
+			part(crest,Vector3(0,.49,-.14),Vector3.ONE*.27,accent,"light")
+	animal.set_meta("rig",[body,face,crest,legs_anim,eyes,wings,tail])
+
 func wildlife(id):
 	for animal in pack: animal.queue_free()
 	pack.clear()
 	nearby=null
 	species=id
-	biome=BIOMES[id]
+	biome=BIOMES[game.world.kind]
 	flora(id)
-	for j in range(25):
-		var animal=group(self)
-		var fur=COATS[id]
-		var body=group(animal,Vector3.UP*.47)
-		part(body,Vector3.ZERO,Vector3(1.01,.86,1.24),fur,"felt")
-		part(body,Vector3(0,.06,.65),Vector3.ONE*.49,WHITE,"felt")
-		var face=group(body,Vector3(0,.35,-.39))
-		part(face,Vector3.ZERO,Vector3(1.16,.98,.95),fur,"felt")
-		part(face,Vector3(0,-.13,-.34),Vector3(.83,.58,.39),WHITE,"felt")
-		part(face,Vector3(0,-.1,-.54),Vector3(.16,.1,.1),DARK)
-		var eyes=[]
-		var wings=[]
-		var ears=[]
-		var feet=[]
-		for side in [-1,1]:
-			var eye=group(face,Vector3(.26*side,.04,-.43))
-			eyes.append(eye)
-			part(eye,Vector3.ZERO,Vector3(.189,.238,.12),"14213b","glass")
-			part(eye,Vector3(.012,-.032,-.041),Vector3(.12,.148,.048),"234968","glass")
-			part(face,Vector3(.265*side,.203,-.368),Vector3(.145,.045,.061),"6b4042","felt").rotation.z=-side*.26
-			part(face,Vector3(.329*side,-.098,-.367),Vector3(.122,.065,.054),"ff9071","felt")
-			part(eye,Vector3(-.024,.053,-.056),Vector3.ONE*.052,WHITE,"light")
-			var ear=group(face,Vector3(.34*side,.31,0))
-			ears.append(ear)
-			var length=[.57,.23,.37,.55,.61,.29][id]
-			part(ear,Vector3.UP*length*.43,Vector3(.27,length,.21),GOLD if id==4 else fur,"felt","gem" if id==4 else "ball")
-			part(ear,Vector3(0,length*.43,-.094),Vector3(.14,.65*length,.055),"ffcaab")
-			for z in [-.32,.32]:
-				feet.append(part(body,Vector3(.31*side,-.36,z),Vector3(.31,.28,.46),DARK))
-			if id in [1,3,5]:
-				var wing=part(body,Vector3(.58*side,.14,.03),Vector3(.58,.14,.85),game.THEMES[id][5],"felt")
-				wings.append(wing)
-				wing.rotation.z=side*.47
-		if id==2:
-			for i in range(5): part(body,Vector3(sin(i*TAU/5)*.41,.14,cos(i*TAU/5)*.41),Vector3.ONE*.53,WHITE,"felt")
-		if id==0:
-			part(face,Vector3(.08,.5,0),Vector3(.44,.17,.2),"8cda50","felt").rotation.z=.53
-		animal.set_meta("rig",[body,face,ears,feet,eyes,wings])
-		var home=Vector3.UP if j<5 else site(j-5,20)
+	refresh_territory(id)
+
+func refresh_territory(id):
+	var local_sites=[Vector3.UP]
+	var count=roundi(game.world.radius*game.world.radius*.012)
+	for i in range(count):
+		var point=site(i,count)
+		if point.distance_to(game.radial())*game.world.radius<75: local_sites.append(point)
+	territory=game.pos
+	for j in range(4+local_sites.size()):
+		var home=local_sites[maxi(0,j-4)]
+		var animal
+		if j<pack.size():
+			animal=pack[j]
+			if animal.get_meta("home")==home: continue
+			if animal.has_meta("placed"): animal.remove_meta("placed")
+		else:
+			animal=group(self)
+			creature(animal,id)
+			pack.append(animal)
 		var basis=Basis(Quaternion(Vector3.UP,home))
 		animal.set_meta("home",home)
 		animal.set_meta("axis",basis.x)
@@ -88,13 +165,15 @@ func wildlife(id):
 		animal.set_meta("fed",-10.)
 		animal.set_meta("calling",-10.)
 		animal.scale=Vector3.ONE*(1. if j==0 else .68+.08*(j%5))
-		pack.append(animal)
+	while pack.size()>4+local_sites.size(): pack.pop_back().queue_free()
 
 func update_animals():
 	var g=game
 	var active=g.altitude()<26
 	if active and (species!=g.worlds.find(g.world) or pack.is_empty()):
 		wildlife(g.worlds.find(g.world))
+	elif active and territory.distance_to(g.pos)>36.:
+		refresh_territory(species)
 	if decor:
 		decor.visible=active
 		if active:
@@ -105,13 +184,14 @@ func update_animals():
 		var n=pack[j]
 		n.visible=active and n.get_meta("home").distance_to(g.radial())*g.world.radius<35.
 		if not n.visible: continue
+		var k=g.world.kind
 		var t=g.clock+j*3.76
 		var right=n.get_meta("axis")
 		var fwd=n.get_meta("forward")
-		var u=t*.34
+		var u=t*[.34,1.42,.21,.51,.28,.43][k]
 		var offset=right*(1.6*sin(u)+[-1.55,6.,-7.,4.,-5.][j%5])+fwd*(1.25*cos(u)+[1.8,4.,7.,-7.,-4.][j%5])
-		if species==4: offset+=fwd*maxf(0.,sin(u*3.))*1.8
-		if species==2: offset+=right*sin(t*.18)*1.2
+		if k==4: offset+=fwd*maxf(0.,sin(u*3.))*1.8
+		if k==2: offset+=right*sin(t*.18)*1.2
 		var d=(n.get_meta("home")*g.world.radius+offset).normalized()
 		var anchor=g.world.position+d*g.world.floor_radius(d)
 		var dist=anchor.distance_to(g.pos)
@@ -123,10 +203,11 @@ func update_animals():
 		var look=(g.pos-anchor).slide(d)
 		if dist>5 or look.length()<.1: look=(right*cos(u)-fwd*sin(u)).slide(d)
 		var basis_w=Basis.looking_at(look.normalized(),d)
-		var flying=species in [1,3,5]
+		var flying=k in [3,5]
 		var hop=maxf(0,sin(t*4.8))
 		var fed=g.clock-n.get_meta("fed")<2
-		n.position=anchor+d*((.67+.22*sin(t*3)) if flying else .14*hop)
+		var lift=[.23*hop,.1*absf(sin(t*6)),.02*sin(t*4),1.38+.35*sin(t*3),.035*hop,1.1+.32*sin(t*1.7)][k]
+		n.position=anchor+d*lift
 		var rot=basis_w.get_rotation_quaternion()
 		if not n.has_meta("placed"):
 			n.quaternion=rot
@@ -140,19 +221,31 @@ func update_animals():
 		if calling<1.: rig[1].rotation.x+=.28*sin(calling*PI)
 		for i in range(2):
 			rig[4][i].scale.y=.074+.926*smoothstep(.0,.132,absf(fmod(t+1.37,4.39)-2.19))
-			if flying: rig[5][i].rotation.z=(2*i-1)*(.38+.43*sin(t*9.))
-			rig[2][i].rotation.z=(1-2*i)*(.38+.13*sin(4*t)+(.38 if fed else 0.))
-		for i in range(4): rig[3][i].position.y=-.36+.088*sin(4.8*t+PI*(i%2))
+			if flying:
+				var sweep=.3+.8*sin(t*10.) if k==3 else .32*sin(t*2.8)
+				rig[5][i].rotation.z=(2*i-1)*sweep
+		rig[2].rotation.z=.13*sin(t*2.)
+		for i in range(rig[3].size()):
+			var gait=[.21,.74,.28,0.,.31,0.][k]
+			rig[3][i].rotation.x=gait*sin(t*(12. if k==1 else 4.8)+PI*(i+i/3))
+		for i in range(rig[6].size()):
+			rig[6][i].rotation.y=.29*sin(t*3-i*.59)
 		if dist<best and g.mode==0:
 			nearby=n
 			best=dist
+
+func has_trait(kind):
+	return game.world.kind==kind and game.world.index in records
+
+func specialty(page):
+	return int(game.world.index/6)==page and game.world.index in records
 
 func feed():
 	if not nearby:
 		game.say("Approach a creature within 4.6 m")
 		return
 	if species in records:
-		game.say(NAMES[species]+" already recorded")
+		game.say(NAMES[species]+"   /   "+game.Atlas.benefit(species))
 		return
 	if game.fruit<1:
 		game.say("Chop a tree to gather fruit")
@@ -163,8 +256,8 @@ func feed():
 	nearby.set_meta("fed",game.clock)
 	game.redesign()
 	game.burst(nearby.position+game.frame.y,COATS[species])
-	game.say(NAMES[species]+"   /   New hull markings")
-	game.fx.play("reply"+str(species),-9.,1.,"Wildlife",nearby.position)
+	game.say(NAMES[species]+"   /   "+game.Atlas.benefit(species))
+	game.fx.play("reply"+str(game.world.kind),-9.,1.,"Wildlife",nearby.position)
 
 func decorate():
 	if stripe<0: return
@@ -322,6 +415,7 @@ func leave():
 	if current_room=="Habitat": habitat.show()
 	current_room=""
 	space.queue_free()
+	bloom=null
 	stocks.clear()
 	game.fx.play("latch")
 	game.render_view()
@@ -377,7 +471,7 @@ func cabin():
 	glow(space,Vector3(0,2.8,0),"ffd896",.47,2.9)
 
 func bend(z):
-	return (1.35+.12*cave_seed)*sin(z*(.31+.038*cave_seed))
+	return (1.35+.12*(cave_seed%6))*sin(z*(.31+.038*(cave_seed%6)))
 
 func cave():
 	var id=game.worlds.find(game.world)
@@ -425,6 +519,10 @@ func cave():
 		n.visible=(deposits[id]&(1<<i))==0
 		stocks.append(n)
 
+	bloom=preload("res://bloom.gd").new()
+	space.add_child(bloom)
+	bloom.plant(self)
+
 func use_room():
 	if current_room=="Habitat":
 		if crop_time<=0:
@@ -439,13 +537,17 @@ func use_room():
 		if n.visible and n.position.distance_to(local_pos)<2.8:
 			n.hide()
 			deposits[id]|=1<<i
-			game.bag[id+2]+=4
-			if id not in game.expedition.surveyed: game.expedition.surveyed.append(id)
-			game.say("+4 "+game.world.theme[1])
-			game.fx.play("shatter"+str(id))
+			var amount=6 if specialty(5) else 4
+			game.bag[game.world.kind+2]+=amount
+			if id<6 and id not in game.expedition.surveyed: game.expedition.surveyed.append(id)
+			game.say("+%d "%amount+game.world.theme[1])
+			game.fx.play("shatter"+str(game.world.kind))
 			game.burst(n.global_position+space.basis.y,game.world.theme[5])
 			return
-	game.say("Move closer to a large crystal cluster")
+	if deposits[id]==7:
+		game.say("Rest beside the Lantern Bloom" if not bloom.resting else "Lantern Bloom   /   Restoring life")
+	else:
+		game.say("Move closer to a large crystal cluster")
 
 func update_room(dt,move):
 	var orientation=Basis(Vector3.UP,yaw)
@@ -465,7 +567,14 @@ func update_room(dt,move):
 			if vein.visible and absf(vein.position.z-local_pos.z)<.57:
 				if vein.position.x<x: local_pos.x=maxf(local_pos.x,vein.position.x+.91)
 				else: local_pos.x=minf(local_pos.x,vein.position.x-.91)
-		game.life-=dt*(.48 if game.mods[1] else .96)*(.5 if game.expedition.finished and not game.fast_relay else 1.)
+		local_pos.z=maxf(local_pos.z,bloom.position.z+1.28)
+		var was_resting=bloom.resting
+		bloom.animate(dt,deposits[cave_seed],local_pos)
+		if bloom.resting:
+			if not was_resting: game.fx.play("reply"+str(game.world.kind),-14.)
+			game.life=minf(100.,game.life+dt*9.)
+		else:
+			game.life-=dt*(.5 if specialty(3) else 1.)*(.48 if game.mods[1] else .96)*(.5 if game.expedition.finished and not game.fast_relay else 1.)
 		if game.life<=0:
 			leave()
 			game.survive(0)
@@ -494,7 +603,7 @@ func flora(id):
 		var scale_factor=rng.randf_range(.6,1.21)
 		stem.transform=Transform3D(Basis(Quaternion(Vector3.UP,dir)).scaled(Vector3.ONE*scale_factor),game.world.position+dir*game.world.floor_radius(dir))
 
-		match id:
+		match game.world.kind:
 			0:
 				for k in range(3):
 					var p=Vector3(k*.19,.21+k*.045,0)

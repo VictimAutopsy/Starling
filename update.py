@@ -48,15 +48,21 @@ def apply(root, release):
     tag = release["tag_name"]
     if release["draft"] or release["prerelease"] or not re.fullmatch(r"harbor-\d+-\d+", tag):
         return "Skipped unofficial release"
+    # The Atlas preview shipped before a public release and has no local state.
+    if tag == "harbor-1-1" and pack.exists():
+        return "Waiting for a newer release than Harbor 1.1"
     rid = int(release["id"])
-    if state.exists() and rid <= int(state.read_text()) and pack.exists():
+    if state.exists() and rid < int(state.read_text()) and pack.exists():
         return "Already current"
     asset, = [a for a in release["assets"] if a["name"] == PACK]
     size = int(asset["size"])
     checksum = asset["digest"]
     if not 1024 < size <= 256 * 1024**2 or not re.fullmatch("sha256:[a-f0-9]{64}", checksum):
         raise ValueError("Invalid release metadata")
-    if not pack.exists() or "sha256:" + digest(pack) != checksum:
+    if pack.exists() and "sha256:" + digest(pack) == checksum:
+        write_atomic(state, str(rid))
+        return "Already current"
+    else:
         with tempfile.TemporaryDirectory(dir=root) as temp:
             staged = Path(temp) / PACK
             with fetch("assets/" + str(int(asset["id"])), True) as response:

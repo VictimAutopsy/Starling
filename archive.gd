@@ -9,8 +9,9 @@ static func read_slot(path):
 	var data=f.get_var()
 	if not data is Array or data.size() not in [3,5,6,7]: return null
 	if not data[0] is Array or data[0].size()!=17: return null
-	if not data[1] is Array or not data[2] is Array or data[2].size()!=6: return null
+	if not data[1] is Array or not data[2] is Array or data[2].size() not in [6,36]: return null
 	if data.size()>=5 and (not data[3] is Array or data[4]<-1 or data[4]>=data[1].size()): return null
+	if data[0][14] not in range(data[2].size()) or data[0][15] not in range(data[2].size()): return null
 	return data
 
 static func write_slot(path,data):

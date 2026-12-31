@@ -29,6 +29,7 @@ func run():
 				for pitch in [-1.14,-.22,.27,.69]:
 					g.pitch=pitch
 					probe()
+		await process_frame
 	g.world=g.worlds[0]
 	g.frame=Basis.IDENTITY
 	g.pos=g.world.surface(Vector3.UP)

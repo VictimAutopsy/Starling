@@ -60,13 +60,13 @@ func objective(game):
 	if finished: return ["AURORA   /   ONLINE","Signal received","P aboard   •   +40% cruise speed" if game.fast_relay else "P aboard   •   Half suit drain"]
 	if surveyed.size()<6:
 		var next=game.destination
-		if next in surveyed:
+		if next>=6 or next in surveyed:
 			for i in range(6):
 				if i not in surveyed:
 					next=i
 					break
 		var here=game.worlds.find(game.world)
-		if here not in surveyed and game.mode==0: next=here
+		if here<6 and here not in surveyed and game.mode==0: next=here
 		var t=game.THEMES[next]
 		return ["02   /   SURVEY     %d / 6"%surveyed.size(),"Mine "+t[1]+" on "+t[0],"V   Scan ore     •     Shift + V   Trees" if game.mode==0 else "I   Star chart     •     Tab   Target"]
 	if ready_decks.is_empty():

@@ -101,7 +101,7 @@ func surface(kind,db=-13.,pitch=1.):
 	play(kind+str(pick),db,pitch)
 
 func impact(tree,last,point):
-	var i=game.worlds.find(game.world)
+	var i=game.world.kind
 	if tree:
 		play("timber"+str(i),-8.,1.,"Actions",point)
 		play("wood",-17.,[1.,.8,1.24,1.38,.68,1.1][i],"Actions",point)
@@ -121,7 +121,7 @@ func ground_kind():
 			var p=n.to_local(g.pos)
 			if absf(p.x)<1.55 and absf(p.z)<1.55: return "metal"
 	if g.world.depth(g.radial())>.12: return "soil"
-	return GROUND[g.worlds.find(g.world)]
+	return GROUND[g.world.kind]
 
 func steps(dt,motion):
 	var g=game
@@ -171,7 +171,7 @@ func mix_layer(id,db,pitch,dt):
 
 func tick(dt,motion):
 	var g=game
-	var i=g.worlds.find(g.world)
+	var i=g.world.kind
 	var v=g.speed.length()
 	var speed=clampf(v/125.,0,1.6)
 	var air=1.-smoothstep(4.,54.,g.altitude())

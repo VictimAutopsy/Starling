@@ -1,6 +1,6 @@
 # Starling • Harbor
 
-A small, single-player 3D survival game for keyboard, mouse or gamepad. Collect resources on Pippin, build a rocket, and fly to five other worlds across the Clover and Violet galaxies. Build stations, upgrade the rocket and visit all six planets. Survey all six worlds, power up the Aurora relay and keep exploring. See [design research](DESIGN.md) for the survival and RPG references behind this update.
+Explore 36 worlds across the Clover and Violet galaxies. Start on Pippin, build a rocket and survey the original six Hearth worlds to power the Aurora relay. The other 30 destinations are optional. Each has a fixed seed, a native species, a geode and resources compatible with the original crafting recipes. See [design research](DESIGN.md) for the survival and RPG references behind this update.
 
 ## Download for Steam Deck
 
@@ -33,7 +33,7 @@ M opens the audio mixer. Select one of five channels with W or S. Change its lev
 
 Board with E. L switches between the helm and the walkable cabin while landed or in flight. At the helm, Z still alternates between cockpit and exterior views. Press L from anywhere in the cabin to return to the helm.
 
-To travel while walking around, climb above 35 m, point the ship in a clear direction and press J before L. Cruise holds the heading you chose. It does not steer toward a selected marker. Speed is 52 m/s or 76 m/s with twin boosters, plus the Aurora engine bonus when active. Cruise brakes before an approaching planet or station. Press X to stop from either view. Manual movement at the helm also cancels cruise. Without cruise, stepping into the cabin stops the ship.
+To travel while walking around, climb above 35 m, point the ship in a clear direction and press J before L. Cruise holds the heading you chose. It does not steer toward a selected marker. Cruise starts at 52 m/s or 76 m/s with twin boosters and accelerates as you clear nearby planets and stations. The Aurora engine bonus still applies. Cruise brakes before an approaching planet or station. Press X to stop from either view. Manual movement at the helm also cancels cruise. Without cruise, stepping into the cabin stops the ship.
 
 ### Use the cabin
 
@@ -55,24 +55,35 @@ A good first outing starts beside the orange Pufftails on Pippin. Keep one fruit
 | Feed a nearby creature | N within 4.6 m on foot | Spend one fruit to record the species and equip its ship markings. Each species needs feeding once. |
 | Select markings | C at the rocket, then 7 | Cycle recorded species and the plain hull. Colors and fins remain independently adjustable. |
 | Open a geode | Hold right mouse for three strikes without moving, then Z near the pit | Descend into the planet's mineral passage. |
+| Wake a Lantern Bloom | Mine all three clusters with E or gamepad X | Follow the glowing roots to the end of the tunnel. Stand near the open flower to restore life. Each planet remembers its bloom. |
 | Explore underground | WASD and mouse | Follow the winding passage. The small glowing caps mark the edges of the path. |
-| Collect a deposit | E within 2.8 m of a large cluster | Gain four local ore and register that world's survey. Each planet has three finite clusters. |
+| Collect a deposit | E within 2.8 m of a large cluster | Gain four local ore, or six with Rich geodes. Hearth worlds register an Aurora sample. Each planet has three finite clusters. |
 | Surface | Z anywhere underground | Return to the entry point. Life drains underground. Q eats fruit. |
 | Fly from the pilot seat | Z while piloting | Toggle the first-person cockpit and exterior chase camera. Both use the same manual flight controls. |
 | Enter a habitat | Z within 4.5 m, on foot or during a spacewalk | Walk around, look through the windows and restore 15 life per second. |
 | Harvest hydroponics | E inside a habitat | Pick two fruit. The shared crop regrows in 55 seconds of active play. |
 | Leave the habitat | Z | Return to the surface or spacewalk. |
 
-Exit a geode or habitat before saving, building or opening the chart. A nearby habitat takes priority over a geode entrance. The I screen tracks the species count and current region. The workshop displays the selected marking. Previous saves open with a blank wildlife log.
+Exit a geode or habitat before saving, building or opening the chart. A nearby habitat takes priority over a geode entrance. The I screen tracks the species count and current region. The workshop displays the selected marking. Older saves retain recorded wildlife. The game translates old station groups together to preserve connections. Check ground clearances after migrating a save.
 
-| Planet | Region | Wildlife | Look for |
-| --- | --- | --- | --- |
-| Pippin | Orchards | Pufftail | Leaf crest and orange fur |
-| Sorbet | Amber mesas | Sunskip | Blue wings and fan plants |
-| Cirrus | Frost groves | Snowbell | Light wool collar and frost spikes |
-| Lyric | Bloom fields | Moonwing | Golden fur and luminous caps |
-| Ember | Ash gardens | Cinderhorn | Dark feet and hot vents |
-| Tide | Coral woods | Tidefin | Pink fins and branching coral |
+## Atlas and field guide
+
+Press I. Up and down change sector, left and right select a world. On a gamepad press View, use D-pad up/down to change sector and right to cycle worlds. The chart shows travel distance, diameter and the selected animal’s benefits. Rise above 35 m, aim with F and engage cruise with J when the path is clear. If your destination is below the horizon, fly around your current planet first.
+
+Feed an animal once with N or gamepad Y. Its benefits apply on its home world and persist after departure. Ship markings can be worn anywhere.
+
+| Hearth world | Diameter | Wildlife | Local benefit |
+| --- | ---: | --- | --- |
+| Pippin | 198 m | Pufftail, orchard hopper | Two fruit per tree |
+| Sorbet | 146 m | Sunskip, long-legged runner | Sprint at 9.5 m/s |
+| Cirrus | 286 m | Snowbell, six-legged grazer | 35% less surface suit drain |
+| Lyric | 204 m | Moonwing, four-winged pollinator | Higher jumps |
+| Ember | 248 m | Cinderhorn, plated grazer | Four ore per surface deposit |
+| Tide | 192 m | Tidefin, ribbon ray | Crops mature twice as fast |
+
+Each outer sector adds a second adaptation to the six families. Fan species in Lantern yield an extra wood per tree. Spire species in Shoals double clay. Crest species in Veil halve cave drain. Quill species in Crown improve fruit from 35 to 55 life. Lantern species in Drift increase geode yields from four to six.
+
+Run `godot --headless -s tools/atlas_test.gd` after importing to exercise travel, wildlife, streaming and save recovery. The flight timings use simulated game time. Detailed surfaces generate synchronously on approach and can cause a brief pause.
 
 ## First flight
 
@@ -127,7 +138,7 @@ Press B during a spacewalk to open plans. Use left and right to pick a part and 
 
 ## Scope
 
-The two spiral galaxies are compressed for short manual journeys. All six planets share one scene. The game generates geometry at startup and changes local detail with distance. There are no travel loading screens. Digging deforms the surface. A deep pit connects to one generated geode per world with a direct camera transition. These passages have fixed paths and cannot be excavated freely. Trees and ores are finite. Plants and wildlife territories have fixed locations on each world. Distant details still fade or cull. Individual animals are not persistently simulated. Habitats have walkable interiors with a shared harvest timer. Flight uses assisted braking and touchdown, with simplified collision against terrain. Spacewalks use free movement. New orbital room hulls use approximate collision checks. Tubes, foliage, rings and older modules can still intersect the spacecraft. The cabin uses a scaled interior with a seated pilot view and a separate walking view. There is no orbital simulation or combat. Software rendering can be slow.
+The two spiral galaxies are compressed for short manual journeys. All 36 planets share one scene. The six Hearth planets load at startup. The others use distant spheres and generate detailed terrain on approach. There are no travel loading screens. Digging deforms the surface. A deep pit connects to one generated geode per world with a direct camera transition. These passages have fixed paths and cannot be excavated freely. Trees and ores are finite. Plants and wildlife territories have fixed locations on each world. Distant details still fade or cull. Individual animals are not persistently simulated. Habitats have walkable interiors with a shared harvest timer. Flight uses assisted braking and touchdown, with simplified collision against terrain. Spacewalks use free movement. New orbital room hulls use approximate collision checks. Tubes, foliage, rings and older modules can still intersect the spacecraft. The cabin uses a scaled interior with a seated pilot view and a separate walking view. There is no orbital simulation or combat. Software rendering can be slow.
 
 ## Research and design
 
